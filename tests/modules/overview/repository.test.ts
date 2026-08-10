@@ -14,7 +14,7 @@ const loadOverviewRepository = async () => {
 };
 
 describe("company overview", () => {
-  it("includes employee, history, recent joined, and recent resigned counts", async () => {
+  it("counts each historical employee once regardless of change-event count", async () => {
     const { repository, db } = await loadOverviewRepository();
     const companyId = Number(
       db
@@ -46,7 +46,7 @@ describe("company overview", () => {
         id: companyId,
         name: "Alpha",
         employeeCount: 2,
-        historyCount: 4,
+        historyCount: 3,
         recentJoinedCount: 2,
         recentResignedCount: 1
       }

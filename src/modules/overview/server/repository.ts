@@ -35,7 +35,7 @@ export const listCompanyOverviewCards = (since: string): CompanyOverviewCard[] =
       `SELECT c.id,
               c.name,
               COALESCE(active_users.employee_count, 0) AS employee_count,
-              COALESCE(history_events.history_count, 0) AS history_count,
+              COALESCE(historical_users.history_count, 0) AS history_count,
               COALESCE(recent_events.recent_joined_count, 0) AS recent_joined_count,
               COALESCE(recent_events.recent_resigned_count, 0) AS recent_resigned_count
        FROM companies c
@@ -50,10 +50,10 @@ export const listCompanyOverviewCards = (since: string): CompanyOverviewCard[] =
        LEFT JOIN (
          SELECT company_id,
                 COUNT(*) AS history_count
-         FROM user_change_events
+         FROM users_current
          GROUP BY company_id
-       ) history_events
-         ON history_events.company_id = c.id
+       ) historical_users
+         ON historical_users.company_id = c.id
        LEFT JOIN (
          SELECT company_id,
                 COUNT(DISTINCT CASE WHEN type IN ('created', 'restored') THEN user_open_id END) AS recent_joined_count,
