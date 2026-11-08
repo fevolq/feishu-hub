@@ -1,0 +1,1 @@
+export const getAvatarText = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";

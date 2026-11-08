@@ -3,6 +3,7 @@
 import { Avatar, Descriptions, Modal, Tag } from "@arco-design/web-react";
 import { formatDateTime } from "@/shared/lib/datetime";
 import identityStyles from "@/shared/ui/user/UserIdentity.module.css";
+import { getAvatarText } from "@/shared/ui/user/avatar";
 import type { UserDetailItem } from "../contracts";
 import { UserHistoryPanel } from "./UserHistoryPanel";
 import styles from "./Organization.module.css";
@@ -12,8 +13,6 @@ type UserDetailModalProps = {
   user: UserDetailItem | null;
   onClose: () => void;
 };
-
-const getAvatarText = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";
 
 export function UserDetailModal({ companyId, user, onClose }: UserDetailModalProps) {
   const userDescriptions = user

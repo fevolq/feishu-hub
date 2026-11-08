@@ -1,23 +1,13 @@
 "use client";
-
-import {
-  Avatar,
-  Button,
-  Drawer,
-  Input,
-  Select,
-  Table,
-  Tag
-} from "@arco-design/web-react";
+import { Avatar, Button, Input, Select, Table, Tag } from "@arco-design/web-react";
 import { IconRefresh } from "@arco-design/web-react/icon";
 import { formatDateTime } from "@/shared/lib/datetime";
 import identityStyles from "@/shared/ui/user/UserIdentity.module.css";
+import { getAvatarText } from "@/shared/ui/user/avatar";
 import type { CompanyOption, UserListItem, UserStatusFilter } from "../contracts";
-import { UserHistoryPanel } from "./UserHistoryPanel";
+import { UserDetailModal } from "./UserDetailModal";
 import { useUsersController } from "./useUsersController";
 import styles from "./Organization.module.css";
-
-const getAvatarText = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";
 
 export function UsersConsole({ companies }: { companies: CompanyOption[] }) {
   const controller = useUsersController(companies);
@@ -36,7 +26,13 @@ export function UsersConsole({ companies }: { companies: CompanyOption[] }) {
               getAvatarText(record.name)
             )}
           </Avatar>
-          <span className={identityStyles.nameText}>{record.name}</span>
+          <button
+            className={identityStyles.nameButton}
+            type="button"
+            onClick={() => controller.setSelectedUser(record)}
+          >
+            {record.name}
+          </button>
         </div>
       )
     },
@@ -58,15 +54,6 @@ export function UsersConsole({ companies }: { companies: CompanyOption[] }) {
       dataIndex: "updatedAt",
       width: 190,
       render: (_: unknown, record: UserListItem) => formatDateTime(record.updatedAt)
-    },
-    {
-      title: "操作",
-      width: 110,
-      render: (_: unknown, record: UserListItem) => (
-        <Button size="small" type="text" onClick={() => controller.setHistoryUser(record)}>
-          历史
-        </Button>
-      )
     }
   ];
 
@@ -123,18 +110,12 @@ export function UsersConsole({ companies }: { companies: CompanyOption[] }) {
           }}
         />
       </div>
-      <Drawer
-        title={controller.historyUser ? `${controller.historyUser.name} 的变更历史` : "变更历史"}
-        visible={Boolean(controller.historyUser)}
-        width="min(920px, 100vw)"
-        footer={null}
-        onCancel={() => controller.setHistoryUser(null)}
-      >
-        <UserHistoryPanel
-          companyId={controller.companyId}
-          openId={controller.historyUser?.openId}
-        />
-      </Drawer>
+
+      <UserDetailModal
+        companyId={controller.companyId}
+        user={controller.selectedUser}
+        onClose={() => controller.setSelectedUser(null)}
+      />
     </>
   );
 }

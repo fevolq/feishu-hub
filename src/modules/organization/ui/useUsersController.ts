@@ -6,6 +6,7 @@ import { DEFAULT_PAGE_SIZE, type PaginationMeta } from "@/shared/contracts/pagin
 import { readApiJson } from "@/shared/ui/api-client";
 import type {
   CompanyOption,
+  UserDetailItem,
   UserListItem,
   UserStatusFilter
 } from "../contracts";
@@ -16,7 +17,7 @@ export const useUsersController = (companies: CompanyOption[]) => {
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [users, setUsers] = useState<UserListItem[]>([]);
-  const [historyUser, setHistoryUser] = useState<UserListItem | null>(null);
+  const [selectedUser, setSelectedUser] = useState<UserDetailItem | null>(null);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: 1,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -73,8 +74,8 @@ export const useUsersController = (companies: CompanyOption[]) => {
     setQuery,
     submittedQuery,
     users,
-    historyUser,
-    setHistoryUser,
+    selectedUser,
+    setSelectedUser,
     pagination,
     loading,
     loadUsers,

@@ -1,13 +1,12 @@
 "use client";
 
-import { Avatar, Button, Select, Table, Tabs, Tree } from "@arco-design/web-react";
+import { Avatar, Select, Table, Tabs, Tree } from "@arco-design/web-react";
 import identityStyles from "@/shared/ui/user/UserIdentity.module.css";
+import { getAvatarText } from "@/shared/ui/user/avatar";
 import type { CompanyOption, EmployeeTab, UserDetailItem } from "../contracts";
 import { UserDetailModal } from "./UserDetailModal";
 import { useDepartmentsController } from "./useDepartmentsController";
 import styles from "./Organization.module.css";
-
-const getAvatarText = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";
 
 export function DepartmentsConsole({ companies }: { companies: CompanyOption[] }) {
   const controller = useDepartmentsController(companies);
@@ -26,19 +25,23 @@ export function DepartmentsConsole({ companies }: { companies: CompanyOption[] }
         </Avatar>
       )
     },
-    { title: "用户名", dataIndex: "name", width: 140 },
+    {
+      title: "用户名",
+      dataIndex: "name",
+      width: 140,
+      render: (_: unknown, record: UserDetailItem) => (
+        <button
+          className={identityStyles.nameButton}
+          type="button"
+          onClick={() => controller.setSelectedUser(record)}
+        >
+          {record.name}
+        </button>
+      )
+    },
     { title: "岗位", dataIndex: "jobTitle" },
     { title: "部门", dataIndex: "departmentName", width: 160 },
-    { title: "上级", dataIndex: "leaderName", width: 140 },
-    {
-      title: "操作",
-      width: 90,
-      render: (_: unknown, record: UserDetailItem) => (
-        <Button size="small" type="text" onClick={() => controller.setSelectedUser(record)}>
-          详情
-        </Button>
-      )
-    }
+    { title: "上级", dataIndex: "leaderName", width: 140 }
   ];
 
   const pagination = (scope: EmployeeTab) => ({

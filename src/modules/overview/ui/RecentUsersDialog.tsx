@@ -1,29 +1,20 @@
 "use client";
 
-import {
-  Avatar,
-  Button,
-  Modal,
-  Table,
-  Tag,
-  type TableColumnProps
-} from "@arco-design/web-react";
+import { Avatar, Modal, Table, Tag, type TableColumnProps } from "@arco-design/web-react";
 import type { PaginationMeta } from "@/shared/contracts/pagination";
 import { formatDateTime } from "@/shared/lib/datetime";
 import identityStyles from "@/shared/ui/user/UserIdentity.module.css";
+import { getAvatarText } from "@/shared/ui/user/avatar";
 import type {
   RecentActivityType,
   RecentCompanyUser,
   RecentUsersDialogState
 } from "../contracts";
-import styles from "./RecentUsersDialog.module.css";
 
 export const activityMeta: Record<RecentActivityType, { title: string; timeLabel: string }> = {
   joined: { title: "近 7 天入职员工", timeLabel: "入职时间" },
   resigned: { title: "近 7 天离职员工", timeLabel: "离职时间" }
 };
-
-const getAvatarText = (name: string) => name.trim().slice(0, 1).toUpperCase() || "?";
 
 export function RecentUsersDialog({
   dialog,
@@ -58,7 +49,7 @@ export function RecentUsersDialog({
             )}
           </Avatar>
           <button
-            className={styles.nameButton}
+            className={identityStyles.nameButton}
             type="button"
             onClick={() => onSelectUser(record)}
           >
@@ -84,15 +75,6 @@ export function RecentUsersDialog({
       dataIndex: "activityAt",
       width: 180,
       render: (_: unknown, record) => formatDateTime(record.activityAt)
-    },
-    {
-      title: "操作",
-      width: 80,
-      render: (_: unknown, record) => (
-        <Button size="small" type="text" onClick={() => onSelectUser(record)}>
-          详情
-        </Button>
-      )
     }
   ];
 
