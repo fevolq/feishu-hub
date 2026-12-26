@@ -5,11 +5,18 @@ import {
   type PaginationParams
 } from "@/shared/contracts/pagination";
 import type { UserListFilters, UserListItem } from "../contracts";
+import { getUserDepartmentMap } from "./departments-repository";
 import {
   rowToStoredUser,
   rowToUserListItem,
   type CurrentUserRow
 } from "./user-mappers";
+
+export const createUserListMapper = (companyId: number) => {
+  const departments = getUserDepartmentMap(companyId);
+  return (row: CurrentUserRow) =>
+    rowToUserListItem(row, row.primary_department_id ? departments.get(row.primary_department_id) : undefined);
+};
 
 export const listCurrentUsersForCompany = (companyId: number) => {
   const rows = getDb()
@@ -69,10 +76,8 @@ const selectUserListRows = (
 
   return getDb()
     .prepare(
-      `SELECT u.*, d.name AS department_name, d.status AS department_status, leader.name AS leader_name
+      `SELECT u.*, leader.name AS leader_name
        FROM users_current u
-       LEFT JOIN departments d
-         ON d.company_id = u.company_id AND d.open_department_id = u.primary_department_id
        LEFT JOIN users_current leader
          ON leader.company_id = u.company_id AND leader.open_id = u.leader_open_id
        WHERE ${where}
@@ -83,7 +88,7 @@ const selectUserListRows = (
 
 export const listUsers = (companyId: number, filters: UserListFilters = {}): UserListItem[] => {
   const { where, params } = buildUserListWhere(companyId, filters);
-  return selectUserListRows(where, params).map(rowToUserListItem);
+  return selectUserListRows(where, params).map(createUserListMapper(companyId));
 };
 
 export const listUsersPage = (
@@ -95,7 +100,7 @@ export const listUsersPage = (
   const { total } = getDb()
     .prepare(`SELECT COUNT(*) AS total FROM users_current u WHERE ${where}`)
     .get(...params) as { total: number };
-  const items = selectUserListRows(where, params, pagination).map(rowToUserListItem);
+  const items = selectUserListRows(where, params, pagination).map(createUserListMapper(companyId));
 
   return { items, total, ...pagination };
 };

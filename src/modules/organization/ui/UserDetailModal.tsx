@@ -41,17 +41,18 @@ export function UserDetailModal({ companyId, user, onClose }: UserDetailModalPro
           )
         },
         { label: "岗位", value: user.jobTitle || "-" },
-        { label: "部门", value: user.departmentName || "-" },
         { label: "上级", value: user.leaderName || "-" },
+        { label: "部门", value: user.departmentPath || user.departmentName || "-", span: 2 },
         { label: "邮箱", value: user.email || "-" },
+        { label: "员工 ID", value: user.openId },
         { label: "信息更新", value: user.updatedAt ? formatDateTime(user.updatedAt) : "-" },
-        { label: "最近出现", value: user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "-" },
-        { label: "员工 ID", value: user.openId, span: 2 }
+        { label: "最近出现", value: user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "-" }
       ]
     : [];
 
   return (
     <Modal
+      className={styles.userDetailDialog}
       title={user ? `${user.name} 的用户信息` : "用户信息"}
       visible={Boolean(user)}
       footer={null}
@@ -60,7 +61,12 @@ export function UserDetailModal({ companyId, user, onClose }: UserDetailModalPro
       style={{ width: "min(920px, calc(100vw - 24px))" }}
     >
       <div className={styles.userDetailModal}>
-        <Descriptions title="当前信息" data={userDescriptions} column={2} border />
+        <Descriptions
+          title="当前信息"
+          data={userDescriptions}
+          column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 2, xxl: 2, xxxl: 2 }}
+          border
+        />
         <section className={styles.userHistorySection}>
           <div className={styles.detailSectionTitle}>变更历史</div>
           <UserHistoryPanel companyId={companyId} openId={user?.openId} />

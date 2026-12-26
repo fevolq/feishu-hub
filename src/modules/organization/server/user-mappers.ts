@@ -20,8 +20,6 @@ export type CurrentUserRow = {
   last_seen_at: string;
   resigned_at: string | null;
   updated_at: string;
-  department_name?: string | null;
-  department_status?: "active" | "deleted" | null;
   leader_name?: string | null;
 };
 
@@ -56,7 +54,10 @@ export const rowToUser = (row: CurrentUserRow): User => ({
   extra: parseJson<Record<string, unknown>>(row.extra_json, {})
 });
 
-export const rowToUserListItem = (row: CurrentUserRow): UserListItem => ({
+export const rowToUserListItem = (
+  row: CurrentUserRow,
+  department: { name: string; path: string; status: "active" | "deleted" } | undefined
+): UserListItem => ({
   id: row.id,
   openId: row.open_id,
   name: row.name,
@@ -66,8 +67,9 @@ export const rowToUserListItem = (row: CurrentUserRow): UserListItem => ({
   leaderOpenId: row.leader_open_id,
   leaderName: row.leader_name || null,
   primaryDepartmentId: row.primary_department_id,
-  departmentName: formatDepartmentDisplayName(row.department_name, row.department_status),
-  departmentStatus: row.department_status || null,
+  departmentName: formatDepartmentDisplayName(department?.name, department?.status),
+  departmentPath: formatDepartmentDisplayName(department?.path, department?.status),
+  departmentStatus: department?.status ?? null,
   status: row.status,
   lastSeenAt: row.last_seen_at,
   updatedAt: row.updated_at,

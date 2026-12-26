@@ -42,5 +42,6 @@ describe("users route pagination", () => {
     expect(response.status).toBe(200);
     expect(body.pagination).toEqual({ page: 2, pageSize: 2, total: 3 });
     expect(body.users.map((user: { openId: string }) => user.openId)).toEqual(["user-1"]);
+    expect(body.users[0]).toMatchObject({ departmentName: null, departmentPath: null });
   });
 });

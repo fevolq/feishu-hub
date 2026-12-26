@@ -21,6 +21,17 @@ body {
     Inter, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
 }
 
+@supports (scrollbar-gutter: stable) {
+  html:has(.work-surface) {
+    scrollbar-gutter: stable;
+  }
+
+  /* Arco also subtracts the scrollbar width when it locks the page for a modal. */
+  body:has(.work-surface) {
+    min-width: 100%;
+  }
+}
+
 a {
   color: inherit;
   text-decoration: none;

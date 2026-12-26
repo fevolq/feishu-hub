@@ -20,6 +20,7 @@ export type UserListItem = {
   leaderName: string | null;
   primaryDepartmentId: string | null;
   departmentName: string | null;
+  departmentPath: string | null;
   departmentStatus: "active" | "deleted" | null;
   status: "active" | "resigned";
   lastSeenAt: string;

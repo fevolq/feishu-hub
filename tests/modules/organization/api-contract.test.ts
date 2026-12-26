@@ -89,6 +89,30 @@ const insertEvent = (
 };
 
 describe("organization query API contract", () => {
+  it("distinguishes identical department names under different company branches", async () => {
+    const { db, companyId, NextRequest } = await loadApiFixture("feishu-user-paths-");
+    const { GET } = await import("@/app/api/companies/[id]/users/route");
+    insertDepartment(db, companyId, "a", null, "工作室A");
+    insertDepartment(db, companyId, "b", null, "工作室B");
+    insertDepartment(db, companyId, "art-a", "a", "美术组");
+    insertDepartment(db, companyId, "art-b", "b", "美术组");
+    insertDepartment(db, companyId, "old", "b", "旧组");
+    db.prepare("UPDATE departments SET status = 'deleted' WHERE open_department_id = 'old'").run();
+    insertUser(db, companyId, "first", "First", "art-a", "2026-01-03");
+    insertUser(db, companyId, "second", "Second", "art-b", "2026-01-02");
+    insertUser(db, companyId, "old", "Old", "old", "2026-01-01");
+
+    const response = await GET(
+      new NextRequest(`http://example.com/api/companies/${companyId}/users`),
+      { params: Promise.resolve({ id: String(companyId) }) }
+    );
+    expect((await response.json()).users).toMatchObject([
+      { departmentName: "美术组", departmentPath: "Organization Contract Co > 工作室A > 美术组" },
+      { departmentName: "美术组", departmentPath: "Organization Contract Co > 工作室B > 美术组" },
+      { departmentName: "旧组（已取消）", departmentPath: "Organization Contract Co > 工作室B > 旧组（已取消）" }
+    ]);
+  });
+
   it("returns the department tree and paginates direct and descendant employees", async () => {
     const { db, companyId, departmentsRoute, NextRequest } = await loadApiFixture(
       "feishu-departments-api-contract-"
@@ -156,6 +180,10 @@ describe("organization query API contract", () => {
     expect(descendantBody.users.map((user: { openId: string }) => user.openId)).toEqual([
       "u-quality"
     ]);
+    expect(descendantBody.users[0]).toMatchObject({
+      departmentName: "Quality",
+      departmentPath: "Root > Engineering > Quality"
+    });
     expect(descendantBody.users.map((user: { openId: string }) => user.openId)).not.toContain(
       "u-eng"
     );
@@ -175,9 +203,10 @@ describe("organization query API contract", () => {
       "feishu-history-api-contract-"
     );
     insertDepartment(db, companyId, "root", null, "Root");
+    insertDepartment(db, companyId, "team", "root", "Team.A");
     insertUser(db, companyId, "u-1", "User One", "root", "2026-01-04T00:00:00.000Z");
     insertUser(db, companyId, "u-2", "User Two", "root", "2026-01-03T00:00:00.000Z");
-    insertUser(db, companyId, "u-3", "User Three", "root", "2026-01-02T00:00:00.000Z");
+    insertUser(db, companyId, "u-3", "User Three", "team", "2026-01-02T00:00:00.000Z");
 
     insertEvent(db, companyId, "u-1", "created", "2026-01-04T00:00:00.000Z");
     insertEvent(db, companyId, "u-2", "restored", "2026-01-03T00:00:00.000Z");
@@ -198,6 +227,8 @@ describe("organization query API contract", () => {
     expect(recentBody.users[0]).toEqual(
       expect.objectContaining({
         openId: "u-3",
+        departmentName: "Team.A",
+        departmentPath: "Root > Team.A",
         activityAt: "2026-01-02T00:00:00.000Z"
       })
     );

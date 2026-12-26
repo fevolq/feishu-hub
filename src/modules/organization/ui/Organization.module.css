@@ -18,6 +18,18 @@
   width: 260px;
 }
 
+.usersToolbar {
+  flex-wrap: nowrap;
+}
+
+.usersToolbar .search {
+  min-width: 0;
+}
+
+.usersToolbar .refresh {
+  flex-shrink: 0;
+}
+
 .splitView {
   display: grid;
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
@@ -26,6 +38,14 @@
 
 .splitView > * {
   min-width: 0;
+}
+
+.userDetailDialog :global(.arco-modal-content) {
+  /* Reserve the Arco header's 48px within the dialog height limit. */
+  max-height: calc(85vh - 48px);
+  max-height: calc(85dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .userDetailModal {

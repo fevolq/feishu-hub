@@ -1,7 +1,35 @@
 import { getDb } from "@/shared/server/db/connection";
+import { getDepartmentPathNames } from "../domain/department-tree";
 import type { Department } from "../domain/types";
 import type { DepartmentListFilters, DepartmentListItem } from "../contracts";
 import { parseJson } from "./user-mappers";
+
+export const getUserDepartmentMap = (companyId: number) => {
+  const rows = getDb()
+    .prepare(
+      `SELECT d.open_department_id AS id, d.parent_open_department_id AS parentId,
+              d.name, d.status, c.name AS companyName
+       FROM departments d
+       JOIN companies c ON c.id = d.company_id
+       WHERE d.company_id = ?`
+    )
+    .all(companyId) as Array<{
+      id: string;
+      parentId: string | null;
+      name: string;
+      status: "active" | "deleted";
+      companyName: string;
+    }>;
+
+  // Some companies expose multiple top-level departments instead of a shared root.
+  const multipleRoots = rows.filter(row => !row.parentId && row.status === "active").length > 1;
+  const tree = new Map(rows.map(row => [row.id, row]));
+  return new Map(rows.map(row => {
+    const names = getDepartmentPathNames(tree, row);
+    if (multipleRoots && names[0] !== row.companyName) names.unshift(row.companyName);
+    return [row.id, { name: row.name, status: row.status, path: names.join(" > ") }];
+  }));
+};
 
 export const listDepartments = (
   companyId: number,

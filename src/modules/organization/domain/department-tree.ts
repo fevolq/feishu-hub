@@ -10,6 +10,20 @@ export type DepartmentTreeNode = {
   children: DepartmentTreeNode[];
 };
 
+type PathNode = { name: string; parentId: string | null };
+
+export function getDepartmentPathNames(tree: ReadonlyMap<string, PathNode>, department: PathNode) {
+  const names: string[] = [];
+  const seen = new Set<PathNode>();
+  let current: PathNode | undefined = department;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    names.push(current.name);
+    current = current.parentId ? tree.get(current.parentId) : undefined;
+  }
+  return names.reverse();
+}
+
 export const buildDepartmentTree = (departments: DepartmentTreeSource[]) => {
   const nodes = new Map<string, DepartmentTreeNode>();
   const roots: DepartmentTreeNode[] = [];

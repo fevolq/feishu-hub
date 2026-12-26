@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDepartmentTree,
+  getDepartmentPathNames,
   getDescendantDepartmentIds
 } from "@/modules/organization/domain/department-tree";
 import type { DepartmentListItem } from "@/modules/organization/contracts";
@@ -33,6 +34,14 @@ const departments: DepartmentListItem[] = [
 ];
 
 describe("department hierarchy helpers", () => {
+  it("keeps known path segments when a parent is missing or a cycle is present", () => {
+    const leaf = { name: "组", parentId: "parent" };
+    const tree = new Map([["leaf", leaf]]);
+    expect(getDepartmentPathNames(tree, leaf)).toEqual(["组"]);
+    tree.set("parent", { name: "部", parentId: "leaf" });
+    expect(getDepartmentPathNames(tree, leaf)).toEqual(["部", "组"]);
+  });
+
   it("builds tree nodes from a flat department list", () => {
     expect(buildDepartmentTree(departments)).toEqual([
       {

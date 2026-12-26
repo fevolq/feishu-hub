@@ -5,6 +5,7 @@ import {
   IconApps,
   IconBranch,
   IconDashboard,
+  IconHistory,
   IconUserGroup
 } from "@arco-design/web-react/icon";
 import Link from "next/link";
@@ -20,6 +21,7 @@ const navItems = [
   { key: "/", label: "概览", icon: <IconDashboard /> },
   { key: "/users", label: "员工列表", icon: <IconUserGroup /> },
   { key: "/departments", label: "部门树", icon: <IconBranch /> },
+  { key: "/department-changes", label: "架构变动", icon: <IconHistory /> },
   { key: "/companies", label: "公司主体", icon: <IconApps /> }
 ];
 
@@ -66,7 +68,7 @@ export function AppShell({
   };
 
   return (
-    <Layout className={styles.layout}>
+    <Layout className={styles.layout} hasSider>
       <Sider className={styles.sider} width={220}>
         <div className={styles.brand}>飞书组织</div>
         <nav className={styles.nav}>

@@ -4,10 +4,8 @@ import {
   type PaginatedResult,
   type PaginationParams
 } from "@/shared/contracts/pagination";
-import {
-  rowToUserListItem,
-  type CurrentUserRow
-} from "@/modules/organization/server/user-mappers";
+import type { CurrentUserRow } from "@/modules/organization/server/user-mappers";
+import { createUserListMapper } from "@/modules/organization/server/users-repository";
 import type {
   CompanyOverviewCard,
   RecentActivityType,
@@ -98,21 +96,19 @@ export const listRecentCompanyUsers = (
            AND type IN (${placeholders})
          GROUP BY user_open_id
        )
-       SELECT u.*, d.name AS department_name, d.status AS department_status,
-              leader.name AS leader_name, recent_users.activity_at
+       SELECT u.*, leader.name AS leader_name, recent_users.activity_at
        FROM recent_users
        INNER JOIN users_current u
          ON u.company_id = ? AND u.open_id = recent_users.user_open_id
-       LEFT JOIN departments d
-         ON d.company_id = u.company_id AND d.open_department_id = u.primary_department_id
        LEFT JOIN users_current leader
          ON leader.company_id = u.company_id AND leader.open_id = u.leader_open_id
        ORDER BY recent_users.activity_at DESC, u.id DESC`
     )
     .all(companyId, since, ...eventTypes, companyId) as Array<CurrentUserRow & { activity_at: string }>;
 
+  const mapUser = createUserListMapper(companyId);
   return rows.map((row) => ({
-    ...rowToUserListItem(row),
+    ...mapUser(row),
     activityAt: row.activity_at
   }));
 };
@@ -140,13 +136,10 @@ export const listRecentCompanyUsersPage = (
   const rows = getDb()
     .prepare(
       `${recentUsersCte}
-       SELECT u.*, d.name AS department_name, d.status AS department_status,
-              leader.name AS leader_name, recent_users.activity_at
+       SELECT u.*, leader.name AS leader_name, recent_users.activity_at
        FROM recent_users
        INNER JOIN users_current u
          ON u.company_id = ? AND u.open_id = recent_users.user_open_id
-       LEFT JOIN departments d
-         ON d.company_id = u.company_id AND d.open_department_id = u.primary_department_id
        LEFT JOIN users_current leader
          ON leader.company_id = u.company_id AND leader.open_id = u.leader_open_id
        ORDER BY recent_users.activity_at DESC, u.id DESC
@@ -158,8 +151,9 @@ export const listRecentCompanyUsersPage = (
       pagination.pageSize,
       getPaginationOffset(pagination)
     ) as Array<CurrentUserRow & { activity_at: string }>;
+  const mapUser = createUserListMapper(companyId);
   const items = rows.map((row) => ({
-    ...rowToUserListItem(row),
+    ...mapUser(row),
     activityAt: row.activity_at
   }));
 
