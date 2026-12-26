@@ -7,16 +7,25 @@ import { GET } from "@/app/api/companies/[id]/department-changes/route";
 import { requireApiAuth } from "@/modules/auth/server/guards";
 
 let db: Database.Database;
+let payloadReads: number;
 vi.mock("@/shared/server/db/connection", () => ({ getDb: () => db }));
 vi.mock("@/modules/auth/server/guards", () => ({ requireApiAuth: vi.fn(async () => null) }));
 
 beforeEach(() => {
-  db = new Database(":memory:");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-01T10:00:00Z"));
+  payloadReads = 0;
+  db = new Database(":memory:", { verbose: sql => {
+    if (/SELECT payload_json FROM sync_raw_snapshots/.test(String(sql))) payloadReads++;
+  } });
   db.exec(fs.readFileSync("src/shared/server/db/schema.sql", "utf8"));
   db.exec("INSERT INTO companies (name, app_id, app_secret) VALUES ('A','1','x'), ('B','2','y')");
 });
 
-afterEach(() => db.close());
+afterEach(() => {
+  vi.useRealTimers();
+  db.close();
+});
 
 function snapshot(name: string, leader: string) {
   return JSON.stringify({
@@ -37,7 +46,10 @@ function snapshot(name: string, leader: string) {
 }
 
 function add(hour: string, json: string, company = 1, status = "success", count = 1) {
-  const time = "2026-01-01T" + hour + ":00:00Z";
+  addAt("2026-01-01T" + hour + ":00:00Z", json, company, status, count);
+}
+
+function addAt(time: string, json: string, company = 1, status = "success", count = 1) {
   const run = db.prepare(`INSERT INTO sync_runs
     (company_id, trigger_type, status, started_at, departments_count) VALUES (?, 'manual', ?, ?, ?)`)
     .run(company, status, time, count);
@@ -46,7 +58,7 @@ function add(hour: string, json: string, company = 1, status = "success", count 
     .run(company, run.lastInsertRowid, json, time);
 }
 
-const request = (id: string) => GET(new Request("http://localhost/"), { params: Promise.resolve({ id }) });
+const request = (id: string, query = "") => GET(new Request("http://localhost/?" + query), { params: Promise.resolve({ id }) });
 
 function roster(groups: Record<string, string[]>) {
   const pages = (items: unknown[]) => [{ response: { code: 0, data: { items } } }];
@@ -68,6 +80,55 @@ describe("department history", () => {
     expect((await request("1")).status).toBe(401);
     expect((await request("bad")).status).toBe(400);
     expect((await request("3")).status).toBe(404);
+  });
+
+  it("bounds the default query to the last 90 Beijing calendar days, including today", async () => {
+    vi.setSystemTime(new Date("2026-03-30T16:00:00Z"));
+    addAt("2024-06-01T00:00:00.000Z", snapshot("Ancient", "A"));
+    addAt("2025-12-31T15:59:59.999Z", snapshot("Before", "A"));
+    addAt("2025-12-31T16:00:00.000Z", snapshot("Start", "A"));
+    addAt("2026-03-31T15:59:59.999Z", snapshot("End", "A"));
+    addAt("2026-03-31T16:00:00.000Z", snapshot("Tomorrow", "A"));
+    const result = await (await request("1")).json();
+    expect(payloadReads).toBe(3);
+    expect(result).toMatchObject({
+      snapshotCount: 2, hasEarlier: true, skipped: 0,
+      firstAt: "2025-12-31T16:00:00.000Z", lastAt: "2026-03-31T15:59:59.999Z",
+      batches: [
+        { changes: [{ before: { path: "Start" }, after: { path: "End" } }] },
+        { changes: [{ before: { path: "Before" }, after: { path: "Start" } }] }
+      ]
+    });
+  });
+
+  it("compares the first result with the closest valid baseline and ignores other companies and failed runs", async () => {
+    add("10", snapshot("Old", "A"));
+    add("11", snapshot("Baseline", "A"));
+    add("12", snapshot("Other", "A"), 2);
+    add("13", snapshot("Failed", "A"), 1, "failed");
+    add("14", "{");
+    add("16", snapshot("Changed", "A"));
+    const result = await (await request("1", "start=2026-01-02&end=2026-01-02")).json();
+    expect(payloadReads).toBe(3);
+    expect(result).toMatchObject({
+      snapshotCount: 1, skipped: 0, hasEarlier: true,
+      batches: [{ changes: [{ before: { path: "Baseline" }, after: { path: "Changed" } }] }]
+    });
+    const empty = await getDepartmentHistory(1, ["2026-01-03", "2026-01-03"]);
+    expect(empty).toMatchObject({ hasEarlier: true, snapshotCount: 0, batches: [] });
+    expect(payloadReads).toBe(3);
+  });
+
+  it("rejects incomplete, invalid, reversed and oversized intervals before loading payloads", async () => {
+    add("01", snapshot("Ops", "A"));
+    for (const params of [
+      "start=2026-01-01", "end=2026-03-31", "start=&end=",
+      "start=2026-02-29&end=2026-03-01", "start=2026-01-02&end=2026-01-01",
+      "start=2026-01-01&end=2026-04-01"
+    ]) {
+      expect((await request("1", params)).status).toBe(400);
+    }
+    expect(payloadReads).toBe(0);
   });
 
   it("uses the first valid snapshot as baseline, including for an empty history", async () => {

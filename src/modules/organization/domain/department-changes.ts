@@ -34,6 +34,7 @@ export type DepartmentHistory = {
   firstAt: string | null;
   lastAt: string | null;
   snapshotCount: number;
+  hasEarlier: boolean;
   skipped: number;
   batches: DepartmentChangeBatch[];
 };

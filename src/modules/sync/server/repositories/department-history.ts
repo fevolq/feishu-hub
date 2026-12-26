@@ -4,6 +4,7 @@ import {
   type DepartmentHistory,
   type DepartmentSnapshot
 } from "@/modules/organization/domain/department-changes";
+import { historyBounds, recentHistoryRange, type HistoryRange } from "@/modules/organization/domain/department-history-range";
 import { getDb } from "@/shared/server/db/connection";
 import type { FeishuRawOrganizationSnapshot } from "../feishu/raw-snapshot";
 
@@ -74,35 +75,60 @@ function readSnapshot(json: string, expected: number): DepartmentSnapshot | null
   }
 }
 
-export async function getDepartmentHistory(companyId: number): Promise<DepartmentHistory> {
+export async function getDepartmentHistory(
+  companyId: number, range: HistoryRange = recentHistoryRange(), signal?: AbortSignal
+): Promise<DepartmentHistory> {
   const db = getDb();
-  const rows = db.prepare(`
+  const { from, until } = historyBounds(range);
+  const snapshots = `
     SELECT s.id, s.captured_at AS capturedAt, r.departments_count AS departmentCount
     FROM sync_raw_snapshots s
     JOIN sync_runs r ON s.sync_run_id = r.id AND s.company_id = r.company_id
     WHERE s.company_id = ? AND r.status = 'success'
+  `;
+  const rows = db.prepare(`${snapshots}
+      AND s.captured_at >= ? AND s.captured_at < ?
     ORDER BY s.captured_at, s.id
-  `).all(companyId) as SnapshotRow[];
+  `).all(companyId, from, until) as SnapshotRow[];
+  const earlier = db.prepare(`${snapshots}
+      AND (s.captured_at, s.id) < (?, ?)
+    ORDER BY s.captured_at DESC, s.id DESC LIMIT 1
+  `);
   const payload = db.prepare("SELECT payload_json FROM sync_raw_snapshots WHERE id = ? AND company_id = ?").pluck();
-  const history: DepartmentHistory = {
-    firstAt: null, lastAt: null, snapshotCount: 0, skipped: 0, batches: []
-  };
+  function load(row: SnapshotRow) {
+    signal?.throwIfAborted();
+    const json = payload.get(row.id, companyId);
+    return typeof json === "string" ? readSnapshot(json, row.departmentCount) : null;
+  }
+
+  // The last valid snapshot before the window is only a baseline, never a result.
+  let prior = earlier.get(companyId, from, 0) as SnapshotRow | undefined;
   let previous: DepartmentSnapshot | null = null;
-  let previousIndex = -1;
+  let consecutive = true;
+  while (prior && rows.length) {
+    previous = load(prior);
+    if (previous) break;
+    consecutive = false;
+    await setImmediate();
+    prior = earlier.get(companyId, prior.capturedAt, prior.id) as SnapshotRow | undefined;
+  }
+  const history: DepartmentHistory = {
+    firstAt: null, lastAt: null, snapshotCount: 0, hasEarlier: !!prior, skipped: 0, batches: []
+  };
   // Snapshots contain all employee responses. Load one at a time and yield between batches.
   for (const [index, row] of rows.entries()) {
     if (index && index % 10 === 0) await setImmediate();
-    const json = payload.get(row.id, companyId);
-    const current = typeof json === "string" ? readSnapshot(json, row.departmentCount) : null;
+    const current = load(row);
     if (!current) {
       history.skipped++;
+      consecutive = false;
       continue;
     }
     history.firstAt ??= row.capturedAt;
     history.lastAt = row.capturedAt;
     history.snapshotCount++;
     if (previous) {
-      const changes = diffDepartments(previous, current, index === previousIndex + 1);
+      const changes = diffDepartments(previous, current, consecutive);
       if (changes.length) {
         history.batches.push({
           capturedAt: row.capturedAt, beforeCount: previous.size, afterCount: current.size, changes
@@ -110,7 +136,7 @@ export async function getDepartmentHistory(companyId: number): Promise<Departmen
       }
     }
     previous = current;
-    previousIndex = index;
+    consecutive = true;
   }
   history.batches.reverse();
   return history;

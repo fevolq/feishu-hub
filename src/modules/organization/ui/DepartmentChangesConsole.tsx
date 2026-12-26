@@ -1,9 +1,11 @@
 "use client";
 
 import { Button, DatePicker, Empty, Input, Select, Spin } from "@arco-design/web-react";
-import { IconRefresh, IconSearch } from "@arco-design/web-react/icon";
+import { IconLeft, IconRefresh, IconRight, IconSearch } from "@arco-design/web-react/icon";
+import dayjs from "dayjs";
 import { useRef, useState } from "react";
 import type { CompanyOption } from "../contracts";
+import { HISTORY_DAYS } from "../domain/department-history-range";
 import { DepartmentTimeline } from "./DepartmentTimeline";
 import { DepartmentChangeDetails } from "./DepartmentChangeDetails";
 import { changeLabels, kinds, useDepartmentChanges, type TimelineBatch } from "./useDepartmentChanges";
@@ -36,12 +38,13 @@ function HistoryResults({ batches }: { batches: TimelineBatch[] }) {
   );
 }
 
-function History({ companyId, companies, onSwitch }: {
+function History({ companyId, companies, today, onSwitch }: {
   companyId: number;
   companies: CompanyOption[];
+  today: string;
   onSwitch: (id: number) => void;
 }) {
-  const c = useDepartmentChanges(companyId);
+  const c = useDepartmentChanges(companyId, today);
   const { history, batches } = c;
 
   return (
@@ -50,16 +53,33 @@ function History({ companyId, companies, onSwitch }: {
         <div className={styles.tools}>
           <Select className={styles.company} placeholder="公司主体" value={companyId} onChange={onSwitch}
             options={companies.map(company => ({ label: company.name, value: company.id }))} />
-          <DatePicker.RangePicker
-            className={styles.range}
-            value={c.range}
-            onChange={dates => c.setRange(dates || [])}
-            allowClear
-          />
+          <div className={styles.period} role="group" aria-label="查询时间段">
+            <Button aria-label="上一时间段" title="上一时间段" icon={<IconLeft />}
+              disabled={!c.canGoBack} onClick={() => c.movePeriod(-1)} />
+            <DatePicker.RangePicker
+              className={styles.range}
+              triggerProps={{ className: styles.calendar }}
+              value={c.range}
+              onChange={c.selectRange}
+              disabledDate={date => date.format("YYYY-MM-DD") > c.today}
+              shortcuts={[7, 30, HISTORY_DAYS].map(days => ({
+                text: `近 ${days} 天`,
+                value: () => [dayjs(c.today).subtract(days - 1, "day"), dayjs(c.today)]
+              }))}
+              allowClear
+            />
+            <Button aria-label="下一时间段" title="下一时间段" icon={<IconRight />}
+              disabled={!c.canGoForward} onClick={() => c.movePeriod(1)} />
+          </div>
           <Input className={styles.search} prefix={<IconSearch />} allowClear
             placeholder="搜索变动前后的部门路径" value={c.query} onChange={c.setQuery} />
           <Button aria-label="刷新架构变动" icon={<IconRefresh />} loading={c.loading} onClick={c.refresh} />
         </div>
+        {c.pages > 1 && (
+          <div className={styles.periodSummary} role="status">
+            当前显示 {c.start} 至 {c.end}　·　第 {c.pages - c.page} / {c.pages} 段
+          </div>
+        )}
         <div className={styles.filters} role="group" aria-label="按变动类型筛选" aria-busy={c.loading}>
           {(["all", ...kinds] as const).map(kind => (
             <button key={kind} type="button" data-kind={kind}
@@ -83,12 +103,12 @@ function History({ companyId, companies, onSwitch }: {
       {history && (batches.length ? <HistoryResults batches={batches} /> : (
         <div className={`work-surface ${styles.state}`}>
           <Empty description={
-            !history.snapshotCount ? "暂无可用的组织快照" :
-            history.snapshotCount === 1 ? "已有首份快照，下次成功同步后即可对比" :
-            !history.batches.length ? "暂未发现架构变动" : "没有符合条件的架构变动"
+            !history.snapshotCount ? "该时间段内暂无可用的组织快照" :
+            history.snapshotCount === 1 && !history.hasEarlier ? "已有首份快照，下次成功同步后即可对比" :
+            !history.batches.length ? "该时间段内没有架构变动" : "没有符合条件的架构变动"
           } />
           {history.batches.length > 0 && (
-            <Button onClick={() => { c.setQuery(""); c.setRange([]); c.setKind("all"); }}>清空筛选</Button>
+            <Button onClick={() => { c.setQuery(""); c.setKind("all"); }}>清空筛选</Button>
           )}
         </div>
       ))}
@@ -96,8 +116,8 @@ function History({ companyId, companies, onSwitch }: {
   );
 }
 
-export function DepartmentChangesConsole({ companies }: { companies: CompanyOption[] }) {
+export function DepartmentChangesConsole({ companies, today }: { companies: CompanyOption[]; today: string }) {
   const [companyId, setCompanyId] = useState(companies[0]?.id);
   if (!companyId) return <div className="work-surface"><Empty description="请先添加公司主体" /></div>;
-  return <History key={companyId} companyId={companyId} companies={companies} onSwitch={setCompanyId} />;
+  return <History key={companyId} companyId={companyId} companies={companies} today={today} onSwitch={setCompanyId} />;
 }

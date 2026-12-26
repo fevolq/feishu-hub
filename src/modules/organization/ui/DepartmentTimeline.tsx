@@ -27,7 +27,9 @@ export function DepartmentTimeline({ batches, index, onSelect }: TimelineProps) 
   const hasRepeatedDate = batches.some((b, i) => i > 0 && b.time.slice(0, 10) === batches[i - 1].time.slice(0, 10));
   const spacing = last ? width / last : width;
   const labelWidth = multiYear ? 96 : hasRepeatedDate ? 60 : 44;
-  const stride = Math.max(1, Math.ceil(labelWidth / (spacing || 1)));
+  // Thin only the drawn ticks. Pointer and keyboard navigation still visit every batch.
+  const tickStride = Math.max(1, Math.ceil(6 / (spacing || 1)));
+  const stride = tickStride * Math.ceil(labelWidth / ((spacing || 1) * tickStride));
   const position = (i: number) => last ? (i / last * 100) + "%" : "50%";
   const thumbPosition = `var(--drag-position, ${position(index)})`;
 
@@ -132,9 +134,10 @@ export function DepartmentTimeline({ batches, index, onSelect }: TimelineProps) 
         <div ref={rail} className={styles.rail} data-years={multiYear} data-compact={spacing < 60}>
           {last > 0 && <div className={styles.progress} style={{ width: thumbPosition }} />}
           {batches.map((batch, i) => {
+            const selected = i === index;
+            if (!selected && i % tickStride !== 0) return null;
             const date = batch.time.slice(0, 10);
             const sameDay = [batches[i - 1], batches[i + 1]].some(b => b?.time.startsWith(date));
-            const selected = i === index;
             const showLabel = selected || (i % stride === 0 && Math.abs(i - index) >= stride);
             return (
               <span
