@@ -37,12 +37,31 @@ function readSnapshot(json: string, expected: number): DepartmentSnapshot | null
     if (departments.size !== expected) return null;
 
     const names = new Map<string, string>();
+    const membership = new Map<string, string | null>();
+    const covered = new Set<string>();
     for (const request of raw.userRequests ?? []) {
+      const id = request.openDepartmentId;
+      let complete = request.pages.length > 0;
       for (const { response } of request.pages) {
         const data = response.data as { items?: { open_id?: string; name?: string }[] } | undefined;
+        if (response.code !== 0 || !data) complete = false;
         for (const user of data?.items ?? []) {
-          if (user.open_id && typeof user.name === "string") names.set(user.open_id, user.name);
+          if (!user.open_id || typeof user.open_id !== "string") {
+            complete = false;
+            continue;
+          }
+          if (typeof user.name === "string") names.set(user.open_id, user.name);
+          // A member listed in multiple departments cannot establish a unique transfer.
+          const previous = membership.get(user.open_id);
+          membership.set(user.open_id, previous === undefined || previous === id ? id : null);
         }
+      }
+      if (complete && departments.has(id)) covered.add(id);
+    }
+    if (covered.size === departments.size) {
+      for (const [user, id] of membership) {
+        const department = id && departments.get(id);
+        if (department) (department.memberIds ??= new Set()).add(user);
       }
     }
     for (const department of departments.values()) {
@@ -69,6 +88,7 @@ export async function getDepartmentHistory(companyId: number): Promise<Departmen
     firstAt: null, lastAt: null, snapshotCount: 0, skipped: 0, batches: []
   };
   let previous: DepartmentSnapshot | null = null;
+  let previousIndex = -1;
   // Snapshots contain all employee responses. Load one at a time and yield between batches.
   for (const [index, row] of rows.entries()) {
     if (index && index % 10 === 0) await setImmediate();
@@ -82,7 +102,7 @@ export async function getDepartmentHistory(companyId: number): Promise<Departmen
     history.lastAt = row.capturedAt;
     history.snapshotCount++;
     if (previous) {
-      const changes = diffDepartments(previous, current);
+      const changes = diffDepartments(previous, current, index === previousIndex + 1);
       if (changes.length) {
         history.batches.push({
           capturedAt: row.capturedAt, beforeCount: previous.size, afterCount: current.size, changes
@@ -90,6 +110,7 @@ export async function getDepartmentHistory(companyId: number): Promise<Departmen
       }
     }
     previous = current;
+    previousIndex = index;
   }
   history.batches.reverse();
   return history;

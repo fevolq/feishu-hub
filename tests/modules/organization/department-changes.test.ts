@@ -32,4 +32,23 @@ describe("department changes", () => {
     ]);
     expect(diffDepartments(before, before)).toEqual([]);
   });
+
+  it("marks a renamed source only when multiple new teams receive most of its members", () => {
+    const team = (name: string, ids: string[]) => ({ ...dep(name), memberIds: new Set(ids) });
+    const before: DepartmentSnapshot = new Map([["ops", team("Ops", ["1", "2", "3", "4", "5", "6"])]]);
+    const after: DepartmentSnapshot = new Map([
+      ["ops", team("Ops 1", ["1", "2"])],
+      ["new2", team("Ops 2", ["3", "4"])],
+      ["new3", team("Ops 3", ["5", "6"])]
+    ]);
+    expect(diffDepartments(before, after)[0]).toMatchObject({
+      kinds: ["renamed", "split"],
+      related: [{ path: "Ops 2", count: 2 }, { path: "Ops 3", count: 2 }]
+    });
+    before.set("ops", team("Ops", ["1", "2", "3", "4", "5", "6", "7", "8"]));
+    expect(diffDepartments(before, after)[0].kinds).toEqual(["renamed"]);
+    before.set("ops", team("Ops", ["3", "4", "5", "6"]));
+    after.set("new2", team("Ops 2", ["3", "4", "9", "10"]));
+    expect(diffDepartments(before, after)[0].kinds).toEqual(["renamed"]);
+  });
 });

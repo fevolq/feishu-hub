@@ -48,6 +48,20 @@ function add(hour: string, json: string, company = 1, status = "success", count 
 
 const request = (id: string) => GET(new Request("http://localhost/"), { params: Promise.resolve({ id }) });
 
+function roster(groups: Record<string, string[]>) {
+  const pages = (items: unknown[]) => [{ response: { code: 0, data: { items } } }];
+  return JSON.stringify({
+    schemaVersion: 1,
+    departmentRequests: [{
+      parentOpenDepartmentId: null,
+      pages: pages(Object.keys(groups).map(id => ({ name: id, open_department_id: id })))
+    }],
+    userRequests: Object.entries(groups).map(([openDepartmentId, users]) => ({
+      openDepartmentId, pages: pages(users.map(id => ({ open_id: "private-" + id })))
+    }))
+  });
+}
+
 describe("department history", () => {
   it("requires a session and a valid company", async () => {
     vi.mocked(requireApiAuth).mockResolvedValueOnce(NextResponse.json({ error: "未登录" }, { status: 401 }));
@@ -60,6 +74,36 @@ describe("department history", () => {
     expect(await getDepartmentHistory(1)).toMatchObject({ snapshotCount: 0, batches: [] });
     add("01", snapshot("Ops", "Alex"));
     expect(await getDepartmentHistory(1)).toMatchObject({ snapshotCount: 1, batches: [] });
+  });
+
+  it("annotates likely mergers and splits with aggregate flows without creating extra records", async () => {
+    const divided = roster({ A: ["1", "2", "3"], B: ["4", "5"] });
+    const combined = roster({ C: ["1", "2", "3", "4", "5"] });
+    add("01", divided, 1, "success", 2);
+    add("02", combined);
+    add("03", divided, 1, "success", 2);
+    const history = await getDepartmentHistory(1);
+    const [split, merge] = history.batches;
+    const related = [{ path: "A", count: 3 }, { path: "B", count: 2 }];
+    expect(merge.changes).toHaveLength(3);
+    expect(split.changes).toHaveLength(3);
+    expect(merge.changes[2]).toMatchObject({ kinds: ["added", "merged"], related });
+    expect(split.changes[0]).toMatchObject({ kinds: ["removed", "split"], related });
+    expect(JSON.stringify(history)).not.toMatch(/private-|memberIds/);
+  });
+
+  it("skips inference across gaps or ambiguous and isolated member movements", async () => {
+    const divided = roster({ A: ["1", "2"], B: ["3", "4"] });
+    const combined = roster({ C: ["1", "2", "3", "4"] });
+    add("01", divided, 1, "success", 2);
+    add("02", "{");
+    add("03", combined);
+    add("04", roster({ D: ["1", "2"], E: ["2", "3", "4"] }), 1, "success", 2);
+    add("05", combined);
+    add("06", roster({ F: ["1", "2", "3"], G: ["4"] }), 1, "success", 2);
+    const history = await getDepartmentHistory(1);
+    expect(history.batches).toHaveLength(4);
+    expect(history.batches.flatMap(b => b.changes).every(c => !c.related)).toBe(true);
   });
 
   it("compares successful snapshots by capture time, skips corrupt data and limits the response", async () => {
